@@ -45,12 +45,6 @@ pip install langdetect-haystack
 
 Below, we are using the `DocumentLanguageClassifier` to classify English and German documents:
 
-The examples on this page use Sentence Transformers embedders from the `sentence-transformers-haystack` package. Install it to run the examples:
-
-```shell
-pip install sentence-transformers-haystack
-```
-
 ```python
 from haystack_integrations.components.classifiers.langdetect import (
     DocumentLanguageClassifier,
@@ -72,7 +66,13 @@ document_classifier.run(documents=documents)
 
 ### In a pipeline
 
-Below, we are using the `DocumentLanguageClassifier` in an indexing pipeline that indexes English and German documents into two difference indexes in an `InMemoryDocumentStore`, using embedding models for each language.
+Below, we are using the `DocumentLanguageClassifier` in an indexing pipeline that sets `meta.language` on English and German documents and routes them to separate embedders and `InMemoryDocumentStore` instances.
+
+This example uses Sentence Transformers embedders from the `sentence-transformers-haystack` package. Install it to run the example:
+
+```shell
+pip install sentence-transformers-haystack
+```
 
 ```python
 from haystack import Pipeline
@@ -92,7 +92,10 @@ document_store_de = InMemoryDocumentStore()
 
 document_classifier = DocumentLanguageClassifier(languages=["en", "de"])
 metadata_router = MetadataRouter(
-    rules={"en": {"language": {"$eq": "en"}}, "de": {"language": {"$eq": "de"}}},
+    rules={
+        "en": {"field": "meta.language", "operator": "==", "value": "en"},
+        "de": {"field": "meta.language", "operator": "==", "value": "de"},
+    },
 )
 english_embedder = SentenceTransformersDocumentEmbedder()
 german_embedder = SentenceTransformersDocumentEmbedder(
@@ -102,12 +105,14 @@ en_writer = DocumentWriter(document_store=document_store_en)
 de_writer = DocumentWriter(document_store=document_store_de)
 
 indexing_pipeline = Pipeline()
-indexing_pipeline.add_component(document_classifier, name="document_classifier")
-indexing_pipeline.add_component(metadata_router, name="metadata_router")
-indexing_pipeline.add_component(english_embedder, name="english_embedder")
-indexing_pipeline.add_component(german_embedder, name="german_embedder")
-indexing_pipeline.add_component(en_writer, name="en_writer")
-indexing_pipeline.add_component(de_writer, name="de_writer")
+indexing_pipeline.add_component(
+    name="document_classifier", instance=document_classifier
+)
+indexing_pipeline.add_component(name="metadata_router", instance=metadata_router)
+indexing_pipeline.add_component(name="english_embedder", instance=english_embedder)
+indexing_pipeline.add_component(name="german_embedder", instance=german_embedder)
+indexing_pipeline.add_component(name="en_writer", instance=en_writer)
+indexing_pipeline.add_component(name="de_writer", instance=de_writer)
 
 indexing_pipeline.connect("document_classifier.documents", "metadata_router.documents")
 indexing_pipeline.connect("metadata_router.en", "english_embedder.documents")
